@@ -682,7 +682,8 @@ details.payload pre{
     </section>
     <section class="panel" id="update-panel">
       <h2 class="panel-title"><span class="orn">&#9670;</span> Editor Updates <span class="orn">&#9670;</span></h2>
-      <p class="hint-note">Current version <span class="mono" id="update-version">checking&hellip;</span>. The editor is offline by default; it contacts GitHub Releases only when you ask it to check or update. A manual update downloads the platform binary and verifies the release&rsquo;s SHA256SUMS before replacing or staging it. On Windows a running editor cannot be replaced in place, so the verified file is left beside it as <span class="mono">.new.exe</span>.</p>
+      <p class="hint-note">Current version <span class="mono" id="update-version">checking&hellip;</span>. The editor is offline by default; it contacts GitHub Releases only when you ask it to check or update, or when the startup check below is enabled. A manual update downloads the platform binary and verifies the release&rsquo;s SHA256SUMS before replacing or staging it. On Windows a running editor cannot be replaced in place, so the verified file is left beside it as <span class="mono">.new.exe</span>.</p>
+      <label class="checkline"><input type="checkbox" id="update-startup-check"> <span>Check for updates on startup and notify me <em>(saved in editor config; applies at the next start)</em></span></label>
       <div class="load-actions">
         <button class="btn iron" id="update-check" type="button">Check for updates</button>
         <button class="btn gold hidden" id="update-now" type="button">Update now</button>
@@ -5714,6 +5715,66 @@ details.payload pre{
     box.classList.toggle('hidden', !text);
   }
 
+  async function loadUpdatePreferences() {
+    const box = $('update-startup-check');
+    if (!box) return;
+    try {
+      const res = await fetch('/api/settings');
+      const data = await res.json();
+      box.checked = data.auto_update === 'check';
+    } catch (e) {
+      box.checked = false;
+    }
+  }
+
+  async function saveUpdatePreference() {
+    const box = $('update-startup-check');
+    const status = $('update-status');
+    if (!box) return;
+    const mode = box.checked ? 'check' : 'off';
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auto_update: mode })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'could not save setting');
+      if (status) status.textContent = box.checked
+        ? 'Startup update check enabled. It will run at the next editor start.'
+        : 'Startup update check disabled.';
+    } catch (e) {
+      box.checked = !box.checked;
+      if (status) status.textContent = 'Could not save startup update preference.';
+      updateNotice('Could not save the startup update preference: ' + e.message, 'error');
+    }
+  }
+
+  async function loadStartupUpdate() {
+    const status = $('update-status');
+    const now = $('update-now');
+    if (!status) return;
+    try {
+      const res = await fetch('/api/update/startup');
+      const data = await res.json();
+      if (!data.ran || !data.check) return;
+      const info = data.check;
+      if (!info.ok) {
+        status.textContent = 'Startup update check failed.';
+        updateNotice('Startup update check failed: ' + (info.error || 'unknown error'), 'error');
+      } else if (info.available) {
+        status.textContent = 'Startup check found update ' + info.latest_version + ' (tag ' + (info.tag || '?') + ').';
+        let text = 'A new version is available: ' + info.latest_version + '.';
+        if (info.release_url) text += ' ' + info.release_url;
+        updateNotice(text, 'info');
+        if (now) now.classList.remove('hidden');
+      } else {
+        status.textContent = 'Startup check: already up to date (latest ' + info.latest_version + ').';
+      }
+    } catch (e) {
+      /* Older server builds have no startup endpoint; leave the panel quiet. */
+    }
+  }
+
   async function checkUpdates() {
     const button = $('update-check');
     const now = $('update-now');
@@ -5787,10 +5848,14 @@ details.payload pre{
   }
   function checkUpdatesVersionInit() {
     loadEditorVersion();
+    loadUpdatePreferences();
+    loadStartupUpdate();
     const check = $('update-check');
     if (check) check.addEventListener('click', checkUpdates);
     const now = $('update-now');
     if (now) now.addEventListener('click', applyUpdate);
+    const startup = $('update-startup-check');
+    if (startup) startup.addEventListener('change', saveUpdatePreference);
   }
   function renderCharsNoop() { /* placeholders rendered by renderOverview */ }
 

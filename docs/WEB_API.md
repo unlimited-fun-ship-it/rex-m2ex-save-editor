@@ -20,6 +20,13 @@ browser UI (`web_ui.cpp`). Keep it in sync when either side changes.
 - `GET /api/update/check` -> the release check JSON:
   `ok`, `current_version`, `latest_version`, `available`, `tag`,
   `release_url`, `asset_name`, `asset_url`, `checksum_url`, `notes`, `error`.
+- `GET /api/update/startup` -> `{"ran":bool,"mode":"off"|"check","check":<check JSON>|null}`
+  for the opt-in startup check result cached by the server; no install happens
+  from this path.
+- `GET /api/settings` -> `{"auto_update":"off"|"check"}`.
+- `POST /api/settings` body `{"auto_update":"check"|"off"}` -> persists the
+  startup-check preference in the editor config (`auto_update` key); returns
+  `{"ok":true,"auto_update":"..."}` or `{"error":"..."}`.
 - `POST /api/update/apply` -> download + SHA-256 verify + install/stage JSON:
   `ok`, `available`, `installed`, `downloaded`, `restart_required`,
   `current_version`, `latest_version`, `message`, `path`, `backup`, `error`.
@@ -27,8 +34,12 @@ browser UI (`web_ui.cpp`). Keep it in sync when either side changes.
   verified file replaces the executable by rename and the editor must restart.
   These endpoints are only called by the manual update controls.
 
-The update check uses `curl` and the GitHub Releases API; setting
-`SAVEDIT_UPDATE_API_URL` overrides the API URL for mirrors/tests.
+The update check and startup notification use `curl` and the GitHub Releases
+API; setting `SAVEDIT_UPDATE_API_URL` overrides the API URL for mirrors/tests.
+The startup check is opt-in (`auto_update = check` in the editor config, the
+`--auto-update` CLI flag, or the Overview checkbox), skips
+`--version`/`--help`/`--check-updates`/`--update`/`--set-auto-update`, and only
+notifies; it never installs an update by itself.
 
 ### `POST /api/report`
 

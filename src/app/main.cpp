@@ -59,6 +59,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -94,6 +95,12 @@ namespace {
 
 constexpr int kDefaultPort = 8765;
 constexpr size_t kMaxBody = 256u * 1024u * 1024u;
+
+// Result of the opt-in startup update check, exposed to the browser through
+// /api/update/startup.  No update is installed by this path.
+savedit::UpdateCheck g_startup_update_check;
+std::string g_startup_update_mode = "off";
+bool g_startup_update_ran = false;
 
 bool send_all(socket_t socket, const void* data, size_t size) {
     const char* bytes = static_cast<const char*>(data);
@@ -1777,11 +1784,13 @@ bool read_data_options(const savedit::JsonValue* data_dir, const savedit::JsonVa
 //                $HOME/.config/m2tw-save-editor/config (non-Windows),
 //                %APPDATA%/m2tw-save-editor/config (Windows).
 // Keys: m2tw_root and m2ex_root; each is an install/mod root whose data/
-// directory is used when a save is not under an install tree.  The file is
-// read-only input; nothing is written to it or to the game folders.
+// directory is used when a save is not under an install tree.  auto_update is
+// the opt-in startup update check mode (off|check).  The editor writes only
+// the auto_update key back to this config; game folders are never written.
 struct EditorRoots {
     std::string m2tw_root;
     std::string m2ex_root;
+    std::string auto_update = "off";
     std::string config_path;
     std::vector<std::string> notes;
 };
@@ -1798,6 +1807,8 @@ std::string trim_config_text(const std::string& value) {
     }
     return out;
 }
+
+std::string normalize_update_mode(std::string value);
 
 std::string editor_config_path() {
     if (const char* override_path = std::getenv("M2TW_SAVE_EDITOR_CONFIG")) {
@@ -1839,10 +1850,75 @@ EditorRoots load_editor_roots() {
         for (char& c : key) c = char(std::tolower(static_cast<unsigned char>(c)));
         if (key == "m2tw_root") roots.m2tw_root = value;
         else if (key == "m2ex_root") roots.m2ex_root = value;
+        else if (key == "auto_update") {
+            const std::string mode = normalize_update_mode(value);
+            if (!mode.empty()) roots.auto_update = mode;
+        }
     }
     roots.notes.push_back("config: " + roots.config_path);
     return roots;
 }
+
+std::string normalize_update_mode(std::string value) {
+    for (char& c : value) c = char(std::tolower(static_cast<unsigned char>(c)));
+    value = trim_config_text(value);
+    if (value == "off" || value == "0" || value == "false" || value == "no" || value == "none") return "off";
+    if (value == "check" || value == "notify" || value == "check-only" || value == "on" || value == "1" || value == "true" || value == "yes") return "check";
+    return {};
+}
+
+bool save_auto_update_mode(const std::string& requested, std::string& error) {
+    const std::string mode = normalize_update_mode(requested);
+    if (mode.empty()) {
+        error = "auto_update must be one of: off, check";
+        return false;
+    }
+    const std::string path = editor_config_path();
+    if (path.empty()) {
+        error = "no editor config path could be resolved (set M2TW_SAVE_EDITOR_CONFIG)";
+        return false;
+    }
+    const std::filesystem::path file_path(path);
+    std::error_code ec;
+    if (file_path.has_parent_path()) {
+        std::filesystem::create_directories(file_path.parent_path(), ec);
+        if (ec && !std::filesystem::exists(file_path.parent_path())) {
+            error = "could not create config directory: " + ec.message();
+            return false;
+        }
+    }
+    std::string kept;
+    {
+        std::ifstream in(path, std::ios::binary);
+        std::string line;
+        while (std::getline(in, line)) {
+            std::string original = line;
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            std::string probe = line;
+            const size_t comment = probe.find_first_of("#;");
+            if (comment != std::string::npos) probe = probe.substr(0, comment);
+            const size_t equals = probe.find('=');
+            std::string key = equals == std::string::npos ? std::string() : trim_config_text(probe.substr(0, equals));
+            for (char& c : key) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (key == "auto_update") continue;
+            kept += original;
+            kept += "\n";
+        }
+    }
+    kept += "auto_update = " + mode + "\n";
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        error = "could not write config file: " + path;
+        return false;
+    }
+    out << kept;
+    if (!out) {
+        error = "could not finish writing config file: " + path;
+        return false;
+    }
+    return true;
+}
+
 
 bool directory_has_data_file(const std::string& directory) {
     if (directory.empty()) return false;
@@ -2380,7 +2456,37 @@ struct CliEditArgs {
     bool msg_missions = false;    // --messages --missions
     bool update_json = false;     // --check-updates/--update --json
     std::string update_target;    // --update-target <path>
+    bool auto_update_set = false; // --auto-update / --no-auto-update
+    std::string auto_update_mode; // check or off
 };
+
+void print_startup_update_notice(const savedit::UpdateCheck& info) {
+    if (!info.ok) {
+        std::cerr << "startup update check failed: " << info.error << "\n";
+        return;
+    }
+    if (info.available) {
+        std::cerr << "UPDATE AVAILABLE: " << info.current_version << " -> " << info.latest_version
+                  << " (tag " << info.tag << ")"
+                  << (info.release_url.empty() ? "" : "; " + info.release_url) << "\n"
+                  << "Run --update or use the editor's Update now button.\n";
+    }
+    else {
+        std::cerr << "Update check: already up to date (" << info.latest_version << ").\n";
+    }
+}
+
+int run_cli_set_auto_update(const std::string& mode) {
+    std::string error;
+    if (!save_auto_update_mode(mode, error)) {
+        std::cerr << "error: " << error << "\n";
+        return 2;
+    }
+    const std::string normalized = normalize_update_mode(mode);
+    std::cout << "auto_update = " << normalized << " (startup update check; config: "
+              << editor_config_path() << ")\n";
+    return 0;
+}
 
 int run_cli_version() {
     std::cout << savedit::editor_version_string() << "\n";
@@ -3918,6 +4024,49 @@ void handle_client(socket_t client) {
         const savedit::UpdateCheck info = savedit::check_for_update();
         respond(client, 200, "application/json", savedit::update_check_json(info));
     }
+    else if (method == "GET" && path == "/api/update/startup") {
+        std::string body = std::string("{\"ran\":") + (g_startup_update_ran ? "true" : "false") +
+                           ",\"mode\":" + savedit::json_escape(g_startup_update_mode) +
+                           ",\"check\":";
+        if (g_startup_update_ran) body += savedit::update_check_json(g_startup_update_check);
+        else body += "null";
+        body += "}";
+        respond(client, 200, "application/json", body);
+    }
+    else if (method == "GET" && path == "/api/settings") {
+        const EditorRoots roots = load_editor_roots();
+        const std::string body = std::string("{\"auto_update\":") + savedit::json_escape(roots.auto_update) + "}";
+        respond(client, 200, "application/json", body);
+    }
+    else if (method == "POST" && path == "/api/settings") {
+        try {
+            const savedit::JsonValue request = savedit::parse_json(body);
+            const savedit::JsonValue* mode = request.is_object() ? request.find("auto_update") : nullptr;
+            if (!mode || !mode->is_string()) {
+                respond_json_error(client, 400, "expected {\"auto_update\":\"off\"|\"check\"}");
+            }
+            else {
+                const std::string normalized = normalize_update_mode(mode->text);
+                if (normalized.empty()) {
+                    respond_json_error(client, 400, "auto_update must be off or check");
+                }
+                else {
+                    std::string error;
+                    if (!save_auto_update_mode(normalized, error)) {
+                        respond_json_error(client, 400, error);
+                    }
+                    else {
+                        const std::string reply = std::string("{\"ok\":true,\"auto_update\":") +
+                                                  savedit::json_escape(normalized) + "}";
+                        respond(client, 200, "application/json", reply);
+                    }
+                }
+            }
+        }
+        catch (const std::exception& error) {
+            respond_json_error(client, 400, error.what());
+        }
+    }
     else if (method == "POST" && path == "/api/update/apply") {
         const savedit::UpdateApply applied = savedit::apply_update();
         respond(client, 200, "application/json", savedit::update_apply_json(applied));
@@ -4052,6 +4201,29 @@ int main(int argc, char** argv) {
         else if (arg == "--version") cli_mode = "version";
         else if (arg == "--check-updates") cli_mode = "check-updates";
         else if (arg == "--update") cli_mode = "update";
+        else if (arg == "--auto-update") {
+            cli_edit.auto_update_set = true;
+            cli_edit.auto_update_mode = "check";
+            if (i + 1 < argc) {
+                const std::string next = argv[i + 1];
+                if (next == "check" || next == "off") {
+                    cli_edit.auto_update_mode = next;
+                    ++i;
+                }
+            }
+        }
+        else if (arg.rfind("--auto-update=", 0) == 0) {
+            cli_edit.auto_update_set = true;
+            cli_edit.auto_update_mode = arg.substr(std::string("--auto-update=").size());
+        }
+        else if (arg == "--no-auto-update") {
+            cli_edit.auto_update_set = true;
+            cli_edit.auto_update_mode = "off";
+        }
+        else if (arg == "--set-auto-update" && i + 1 < argc) {
+            cli_mode = "set-auto-update";
+            cli_query = argv[++i];
+        }
         else if (arg == "--update-target" && i + 1 < argc) cli_edit.update_target = argv[++i];
         else if (arg == "--character" && i + 2 < argc) {
             cli_mode = "character";
@@ -4125,6 +4297,10 @@ int main(int argc, char** argv) {
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: save_editor_gui [--port 8765] [--no-browser]\n"
                          "       save_editor_gui --version              print the editor version\n"
+                         "       save_editor_gui --auto-update [check|off] [--no-auto-update]\n"
+                         "                                              check GitHub Releases on this startup and notify\n"
+                         "       save_editor_gui --set-auto-update <off|check>\n"
+                         "                                              persist the startup update check preference\n"
                          "       save_editor_gui --check-updates [--json]\n"
                          "                                              check GitHub Releases for a newer version\n"
                          "       save_editor_gui --update [--json] [--update-target <path>]\n"
@@ -4182,9 +4358,33 @@ int main(int argc, char** argv) {
             return 0;
         }
     }
+    {
+        const bool skip_startup_check = cli_mode == "version" || cli_mode == "check-updates" ||
+                                        cli_mode == "update" || cli_mode == "set-auto-update";
+        if (!skip_startup_check) {
+            std::string mode;
+            if (cli_edit.auto_update_set) {
+                mode = normalize_update_mode(cli_edit.auto_update_mode);
+                if (mode.empty()) {
+                    std::cerr << "error: --auto-update accepts check or off\n";
+                    return 2;
+                }
+            }
+            else {
+                mode = load_editor_roots().auto_update;
+            }
+            if (!mode.empty() && mode != "off") {
+                g_startup_update_ran = true;
+                g_startup_update_mode = mode;
+                g_startup_update_check = savedit::check_for_update();
+                print_startup_update_notice(g_startup_update_check);
+            }
+        }
+    }
     if (!cli_mode.empty()) {
         try {
             if (cli_mode == "version") return run_cli_version();
+            if (cli_mode == "set-auto-update") return run_cli_set_auto_update(cli_query);
             if (cli_mode == "check-updates") return run_cli_check_updates(cli_edit);
             if (cli_mode == "update") return run_cli_update(cli_edit);
             if (cli_mode == "edit") return run_cli_edit(cli_file, cli_edit);
