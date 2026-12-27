@@ -1,0 +1,11 @@
+build/
+build-*/
+build-*/*
+*.exe
+*.obj
+*.o
+*.sav
+*.sav.bak
+*.partial
+__pycache__/
+.DS_Store
