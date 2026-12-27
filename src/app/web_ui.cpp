@@ -430,6 +430,12 @@ td .sub{display:block;font-size:11.5px;color:#7a6140;line-height:1.25}
 .int-card .mono{font-family:var(--mono);font-size:11.5px;color:#6b4c1e;overflow-wrap:anywhere}
 .warn-list{margin:6px 0 0;padding:0 0 0 0;list-style:none}
 .warn-list li{padding:6px 10px;border-left:3px solid var(--warning);background:rgba(184,134,11,.09);margin:5px 0;font-size:13.5px}
+.more-works-list{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:7px 16px}
+.more-works-list li{font-size:13px;line-height:1.45;color:var(--ink-dim);padding:5px 0;border-bottom:1px dotted rgba(138,109,47,.25)}
+.more-works-list li a{font-weight:600;color:var(--oxblood);text-decoration:none;border-bottom:1px solid rgba(128,64,40,.3)}
+.more-works-list li a:hover{color:var(--gold-lo);border-bottom-color:var(--gold-lo)}
+.more-works-all{margin-top:12px;font-size:12.5px}
+.more-works-all a{font-weight:600}
 
 /* ---------- split / detail ---------- */
 .split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);gap:18px;align-items:start}
@@ -690,6 +696,19 @@ details.payload pre{
         <span class="apply-status" id="update-status"></span>
       </div>
       <div class="notice hidden" id="update-notice"></div>
+    </section>
+    <section class="panel" id="more-works-panel">
+      <h2 class="panel-title"><span class="orn">&#9670;</span> More from this Author <span class="orn">&#9670;</span></h2>
+      <p class="hint-note">Other unofficial REX/M2EX tools and guides. These are separate projects by the same author; this list is hardcoded and makes no network request.</p>
+      <ul class="more-works-list">
+        <li><a href="https://github.com/unlimited-fun-ship-it/m2tw-build-tool" target="_blank" rel="noopener noreferrer">m2tw-build-tool</a> &mdash; build pipeline, launcher and Build Manager GUI for REX/M2EX.</li>
+        <li><a href="https://github.com/unlimited-fun-ship-it/rex-m2ex-menu-campaign-battle-ui-editor" target="_blank" rel="noopener noreferrer">rex-m2ex-menu-campaign-battle-ui-editor</a> &mdash; menu, campaign and battle UI editor.</li>
+        <li><a href="https://github.com/unlimited-fun-ship-it/rex-m2ex-testing-hub" target="_blank" rel="noopener noreferrer">rex-m2ex-testing-hub</a> &mdash; testing framework, build matrix and evidence forms.</li>
+        <li><a href="https://github.com/unlimited-fun-ship-it/totalwar-script-converter" target="_blank" rel="noopener noreferrer">totalwar-script-converter</a> &mdash; classic Total War/REX campaign scripts to Squirrel.</li>
+        <li><a href="https://github.com/unlimited-fun-ship-it/rex-squirrel-guide" target="_blank" rel="noopener noreferrer">rex-squirrel-guide</a> &mdash; Squirrel/Quirrel scripting guide for the REX community patch.</li>
+        <li><a href="https://github.com/unlimited-fun-ship-it/squirrel-api-documentation" target="_blank" rel="noopener noreferrer">squirrel-api-documentation</a> &mdash; Squirrel/Quirrel API documentation parser.</li>
+      </ul>
+      <p class="more-works-all"><a href="https://github.com/unlimited-fun-ship-it?tab=repositories" target="_blank" rel="noopener noreferrer">See all my public projects &rarr;</a></p>
     </section>
   </section>
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(save_editor VERSION 0.2.1 LANGUAGES CXX)
+project(save_editor VERSION 0.2.2 LANGUAGES CXX)
 
 set(SAVEDIT_VERSION "${PROJECT_VERSION}" CACHE STRING "Editor version shown by --version and the update check")
 

@@ -12,7 +12,7 @@ Assembly, SEGA, or the REX/M2EX teams. No game source, game data, game assets,
 save files or m2sav binaries are included. See [LICENSE.md](LICENSE.md) and
 [ATTRIBUTION.md](ATTRIBUTION.md).
 
-**Version:** 0.2.1 (see `--version`; release binaries are attached to GitHub Releases).
+**Version:** 0.2.2 (see `--version`; release binaries are attached to GitHub Releases).
 Questions and discussion: <https://github.com/unlimited-fun-ship-it/rex-m2ex-save-editor/discussions>
 
 ## Features
@@ -59,6 +59,13 @@ Questions and discussion: <https://github.com/unlimited-fun-ship-it/rex-m2ex-sav
     edits requiring unsupported structures are refused.
 - **Safety:** reads and edits go through validation; a failed write never leaves
   a partial output file. The original save is never modified in place.
+
+## More works
+
+The Overview page has a **More from this Author** panel listing the other
+unofficial REX/M2EX tools and guides by the same author, plus
+[all public projects](https://github.com/unlimited-fun-ship-it?tab=repositories).
+The list is hardcoded and offline; see [MORE_WORKS.md](MORE_WORKS.md).
 
 ## Updates (manual install + optional startup check)
 
