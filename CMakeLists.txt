@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
-project(save_editor LANGUAGES CXX)
+project(save_editor VERSION 0.2.0 LANGUAGES CXX)
+
+set(SAVEDIT_VERSION "${PROJECT_VERSION}" CACHE STRING "Editor version shown by --version and the update check")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +11,7 @@ set(SAVEDIT_SOURCES
     src/app/base64.cpp
     src/app/json_min.cpp
     src/app/web_ui.cpp
+    src/app/update.cpp
     src/core/save_format.cpp
     src/core/stream.cpp
     src/core/checksum.cpp
@@ -54,6 +57,8 @@ target_include_directories(save_editor_gui PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/read
     ${CMAKE_CURRENT_SOURCE_DIR}/src/inspect
 )
+
+target_compile_definitions(save_editor_gui PRIVATE SAVEDIT_VERSION="${SAVEDIT_VERSION}")
 
 if(SAVEDIT_HAS_REX_EDIT)
     target_compile_definitions(save_editor_gui PRIVATE SAVEDIT_HAS_WORLD_REX_EDIT=1)

@@ -14,6 +14,22 @@ browser UI (`web_ui.cpp`). Keep it in sync when either side changes.
 
 ## New endpoints (v2)
 
+### Update endpoints (local, manual)
+
+- `GET /api/version` -> `{"name":"REX/M2EX Save Editor","version":"0.2.0"}`.
+- `GET /api/update/check` -> the release check JSON:
+  `ok`, `current_version`, `latest_version`, `available`, `tag`,
+  `release_url`, `asset_name`, `asset_url`, `checksum_url`, `notes`, `error`.
+- `POST /api/update/apply` -> download + SHA-256 verify + install/stage JSON:
+  `ok`, `available`, `installed`, `downloaded`, `restart_required`,
+  `current_version`, `latest_version`, `message`, `path`, `backup`, `error`.
+  On Windows a running executable is staged as `<name>.new.exe`; on Linux the
+  verified file replaces the executable by rename and the editor must restart.
+  These endpoints are only called by the manual update controls.
+
+The update check uses `curl` and the GitHub Releases API; setting
+`SAVEDIT_UPDATE_API_URL` overrides the API URL for mirrors/tests.
+
 ### `POST /api/report`
 
 Body: JSON

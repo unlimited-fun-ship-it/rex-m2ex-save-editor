@@ -1,4 +1,5 @@
 #include "web_ui.hpp"
+#include "update.hpp"
 #include "auto_data.hpp"
 #include "base64.hpp"
 #include "campaign.hpp"
@@ -2377,7 +2378,43 @@ struct CliEditArgs {
     bool msg_json = false;        // --messages --json
     bool msg_text = false;        // --messages --text
     bool msg_missions = false;    // --messages --missions
+    bool update_json = false;     // --check-updates/--update --json
+    std::string update_target;    // --update-target <path>
 };
+
+int run_cli_version() {
+    std::cout << savedit::editor_version_string() << "\n";
+    return 0;
+}
+
+int run_cli_check_updates(const CliEditArgs& args) {
+    const savedit::UpdateCheck info = savedit::check_for_update();
+    if (args.update_json) {
+        std::cout << savedit::update_check_json(info) << "\n";
+    }
+    else {
+        std::cout << savedit::editor_version_string() << "\n";
+        if (!info.ok) std::cerr << "error: " << info.error << "\n";
+        else if (info.available) {
+            std::cout << "Update available: " << info.latest_version << " (tag " << info.tag << ")\n";
+            if (!info.release_url.empty()) std::cout << "Release: " << info.release_url << "\n";
+            if (!info.asset_name.empty()) std::cout << "Asset: " << info.asset_name << "\n";
+            if (!info.notes.empty()) std::cout << "Notes:\n" << info.notes << "\n";
+        }
+        else {
+            std::cout << "Already up to date (latest " << info.latest_version << ").\n";
+        }
+    }
+    return info.ok ? 0 : 2;
+}
+
+int run_cli_update(const CliEditArgs& args) {
+    const savedit::UpdateApply applied = savedit::apply_update(args.update_target);
+    if (args.update_json) std::cout << savedit::update_apply_json(applied) << "\n";
+    else if (!applied.error.empty()) std::cerr << "error: " << applied.error << "\n";
+    else std::cout << applied.message << "\n";
+    return applied.ok ? 0 : 2;
+}
 
 int run_cli_edit(const std::string& path, const CliEditArgs& args) {
     if (args.out_path.empty()) {
@@ -3872,6 +3909,19 @@ void handle_client(socket_t client) {
     if (method == "GET" && path == "/") {
         respond(client, 200, "text/html; charset=utf-8", savedit::web_ui_html());
     }
+    else if (method == "GET" && path == "/api/version") {
+        const std::string body = std::string("{\"name\":\"REX/M2EX Save Editor\",\"version\":") +
+                                 savedit::json_escape(savedit::editor_version()) + "}";
+        respond(client, 200, "application/json", body);
+    }
+    else if (method == "GET" && path == "/api/update/check") {
+        const savedit::UpdateCheck info = savedit::check_for_update();
+        respond(client, 200, "application/json", savedit::update_check_json(info));
+    }
+    else if (method == "POST" && path == "/api/update/apply") {
+        const savedit::UpdateApply applied = savedit::apply_update();
+        respond(client, 200, "application/json", savedit::update_apply_json(applied));
+    }
     else if (method == "POST" && v2_endpoint) {
         handle_v2_api(client, path, body);
     }
@@ -3999,6 +4049,10 @@ int main(int argc, char** argv) {
         const std::string arg = argv[i];
         if (arg == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (arg == "--no-browser") no_browser = true;
+        else if (arg == "--version") cli_mode = "version";
+        else if (arg == "--check-updates") cli_mode = "check-updates";
+        else if (arg == "--update") cli_mode = "update";
+        else if (arg == "--update-target" && i + 1 < argc) cli_edit.update_target = argv[++i];
         else if (arg == "--character" && i + 2 < argc) {
             cli_mode = "character";
             cli_file = argv[++i];
@@ -4065,11 +4119,16 @@ int main(int argc, char** argv) {
         else if (arg == "--family") cli_edit.low_family = true;
         else if (arg == "--class" && i + 1 < argc) cli_edit.low_class = argv[++i];
         else if (arg == "--tsv") cli_edit.dip_tsv = cli_edit.msg_tsv = true;
-        else if (arg == "--json") cli_edit.dip_json = cli_edit.msg_json = true;
+        else if (arg == "--json") cli_edit.dip_json = cli_edit.msg_json = cli_edit.update_json = true;
         else if (arg == "--text") cli_edit.msg_text = true;
         else if (arg == "--missions") cli_edit.msg_missions = true;
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: save_editor_gui [--port 8765] [--no-browser]\n"
+                         "       save_editor_gui --version              print the editor version\n"
+                         "       save_editor_gui --check-updates [--json]\n"
+                         "                                              check GitHub Releases for a newer version\n"
+                         "       save_editor_gui --update [--json] [--update-target <path>]\n"
+                         "                                              download, SHA-256 verify and install/update\n"
                          "       save_editor_gui --inspect <save.sav>   print full save + campaign report (JSON)\n"
                          "       save_editor_gui --layout <save.sav>    print parsed campaign layout (JSON)\n"
                          "       save_editor_gui --verify <save.sav>    human-readable parse/checksum verification\n"
@@ -4125,6 +4184,9 @@ int main(int argc, char** argv) {
     }
     if (!cli_mode.empty()) {
         try {
+            if (cli_mode == "version") return run_cli_version();
+            if (cli_mode == "check-updates") return run_cli_check_updates(cli_edit);
+            if (cli_mode == "update") return run_cli_update(cli_edit);
             if (cli_mode == "edit") return run_cli_edit(cli_file, cli_edit);
             if (cli_mode == "report-v2") return run_cli_report_v2(cli_file, cli_edit);
             if (cli_mode == "character") return run_cli_character(cli_file, cli_query, cli_edit);

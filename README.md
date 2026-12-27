@@ -12,6 +12,7 @@ Assembly, SEGA, or the REX/M2EX teams. No game source, game data, game assets,
 save files or m2sav binaries are included. See [LICENSE.md](LICENSE.md) and
 [ATTRIBUTION.md](ATTRIBUTION.md).
 
+**Version:** 0.2.0 (see `--version`; release binaries are attached to GitHub Releases).
 Questions and discussion: <https://github.com/unlimited-fun-ship-it/rex-m2ex-save-editor/discussions>
 
 ## Features
@@ -36,6 +37,8 @@ Questions and discussion: <https://github.com/unlimited-fun-ship-it/rex-m2ex-sav
   - `--data-hash <save>`, `--check-antitraits <file|mod-folder>`
   - `--tree`, `--decode`, `--links`, `--roundtrip`, `--hex` — low-level
     inspection
+  - `--version`, `--check-updates [--json]`, `--update [--json]` — manual
+    release checking and verified update download/install
 - **Diagnostics** (server `checks[]`, Problems tab): walls/level, ancillary
   limit, unique ancillary, missing trait/ancillary definitions, shared
   anti-trait notes, dead leader/heir, one-sided stances, data-hash notes and
@@ -54,6 +57,35 @@ Questions and discussion: <https://github.com/unlimited-fun-ship-it/rex-m2ex-sav
     edits requiring unsupported structures are refused.
 - **Safety:** reads and edits go through validation; a failed write never leaves
   a partial output file. The original save is never modified in place.
+
+## Updates (manual, verified)
+
+The editor is offline by default. Updates are **manual**:
+
+- `--check-updates` (or the **Check for updates** button in the Overview page)
+  asks GitHub Releases for the latest release and shows whether a newer version
+  exists.
+- `--update` (or **Update now**) downloads the platform binary and the release's
+  `SHA256SUMS`, verifies the SHA-256, and then tries to replace the executable.
+  On Linux the replacement is an atomic-ish rename and a restart is required.
+  On Windows a running executable cannot be replaced in place, so the verified
+  download is left as `<name>.new.exe`; close the editor and replace the old file
+  yourself.
+- `--update-target <path>` is available for testing or installing to another
+  path; the UI always targets the running server binary.
+- The UI has a manual **Check for updates** / **Update now** pair in the Overview
+  page. It does not check on startup or install silently. There is no telemetry.
+- Update checks use the system `curl` command (`curl.exe` on Windows 10/11;
+  install `curl` on Linux if missing) to talk to
+  `https://api.github.com/repos/unlimited-fun-ship-it/rex-m2ex-save-editor/releases/latest`.
+  `SAVEDIT_UPDATE_API_URL` can point at a mirror/test server.
+- Releases are built by the workflow in `.github/workflows/release.yml` when a
+  `v*` tag is pushed. Assets:
+  `rex-m2ex-save-editor-linux-x86_64`,
+  `rex-m2ex-save-editor-windows-x86_64.exe`, and `SHA256SUMS`.
+
+The SHA-256 check detects corrupted or mismatched downloads; it is not a
+cryptographic signature of the release. GitHub HTTPS is the trust channel.
 
 ## Version support
 

@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+
+      - name: Install mingw-w64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64
+
+      - name: Build Linux binary
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release \
+            -DSAVEDIT_VERSION="${GITHUB_REF_NAME#v}"
+          cmake --build build-linux --parallel
+
+      - name: Build Windows binary (mingw-w64 cross compile)
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          includes=(
+            -I src/app -I src/core -I src/campaign
+            -I src/rex -I src/read -I src/inspect
+          )
+          x86_64-w64-mingw32-g++ -std=c++17 -O2 \
+            -DSAVEDIT_HAS_WORLD_REX_EDIT=1 \
+            -DSAVEDIT_VERSION=\"${version}\" \
+            -o build-windows.exe "${includes[@]}" src/*/*.cpp \
+            -lws2_32 -static-libgcc -static-libstdc++
+
+      - name: Assemble release assets and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build-linux/save_editor_gui dist/rex-m2ex-save-editor-linux-x86_64
+          cp build-windows.exe dist/rex-m2ex-save-editor-windows-x86_64.exe
+          chmod +x dist/rex-m2ex-save-editor-linux-x86_64
+          (cd dist && sha256sum rex-m2ex-save-editor-linux-x86_64 rex-m2ex-save-editor-windows-x86_64.exe > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "REX/M2EX Save Editor ${GITHUB_REF_NAME#v}" \
+              --generate-notes
+          fi

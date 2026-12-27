@@ -50,6 +50,14 @@ credentials, game saves, game data or private fixtures. Development test
 fixtures and oracle captures are kept outside this repository. The public
 author identity is `unlimited-fun-ship-it`.
 
+## External tools used at runtime (optional)
+
+- Update checking/downloading invokes the system `curl` command; curl is not
+  bundled and keeps its own license. GitHub Releases and the GitHub API host the
+  release metadata and binaries.
+- No update is downloaded or installed unless the user runs `--update`, or
+  presses **Update now** in the UI; update checks also only run on request.
+
 ## License
 
 The editor's own work is licensed under CC BY-NC-SA 4.0 plus the source

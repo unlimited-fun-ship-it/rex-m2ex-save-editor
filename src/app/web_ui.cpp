@@ -680,6 +680,16 @@ details.payload pre{
       <h2 class="panel-title"><span class="orn">&#9670;</span> Parser Warnings <span class="orn">&#9670;</span></h2>
       <ul class="warn-list" id="warnings-list"></ul>
     </section>
+    <section class="panel" id="update-panel">
+      <h2 class="panel-title"><span class="orn">&#9670;</span> Editor Updates <span class="orn">&#9670;</span></h2>
+      <p class="hint-note">Current version <span class="mono" id="update-version">checking&hellip;</span>. The editor is offline by default; it contacts GitHub Releases only when you ask it to check or update. A manual update downloads the platform binary and verifies the release&rsquo;s SHA256SUMS before replacing or staging it. On Windows a running editor cannot be replaced in place, so the verified file is left beside it as <span class="mono">.new.exe</span>.</p>
+      <div class="load-actions">
+        <button class="btn iron" id="update-check" type="button">Check for updates</button>
+        <button class="btn gold hidden" id="update-now" type="button">Update now</button>
+        <span class="apply-status" id="update-status"></span>
+      </div>
+      <div class="notice hidden" id="update-notice"></div>
+    </section>
   </section>
 
   <!-- ======================= FACTIONS ======================= -->
@@ -1188,7 +1198,7 @@ details.payload pre{
 
   <footer class="colophon">
     <span class="orn">&#9670;</span> Staged in parchment, written in bytes <span class="orn">&#9670;</span>
-    Standalone save editor &middot; no game running &middot; no network &middot; always keep a backup of your saves
+    Standalone save editor &middot; no game running &middot; offline by default &middot; updates checked only when you ask &middot; always keep a backup of your saves
   </footer>
 </div>
 <script>
@@ -1197,6 +1207,7 @@ details.payload pre{
    Talks to:
      POST /api/report      {save_b64, data_dir?}   -> JSON report (+checks/agents)
      POST /api/apply-json  {save_b64, filename?, data_dir?, edits} -> .sav bytes
+     GET  /api/version, /api/update/check; POST /api/update/apply -> update JSON
    Falls back to the legacy v1 endpoints:
      POST /api/inspect     raw .sav bytes -> JSON report
      POST /api/apply       raw .sav bytes + X-* headers -> .sav bytes
@@ -5681,6 +5692,86 @@ details.payload pre{
     });
   }
 
+  // ------------------------------------------------------------- updates
+  async function loadEditorVersion() {
+    const el = $('update-version');
+    if (!el) return;
+    try {
+      const res = await fetch('/api/version');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      el.textContent = data.version || 'unknown';
+    } catch (e) {
+      el.textContent = 'unknown';
+    }
+  }
+
+  function updateNotice(text, kind) {
+    const box = $('update-notice');
+    if (!box) return;
+    box.className = 'notice' + (kind ? ' ' + kind : '');
+    box.textContent = text || '';
+    box.classList.toggle('hidden', !text);
+  }
+
+  async function checkUpdates() {
+    const button = $('update-check');
+    const now = $('update-now');
+    const status = $('update-status');
+    if (!button || !status) return;
+    button.disabled = true;
+    if (now) now.classList.add('hidden');
+    status.textContent = 'Checking GitHub Releases\u2026';
+    updateNotice('', '');
+    try {
+      const res = await fetch('/api/update/check');
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'update check failed');
+      $('update-version').textContent = data.current_version || 'unknown';
+      if (data.available) {
+        status.textContent = 'Update available: ' + data.latest_version + ' (tag ' + (data.tag || '?' ) + ')';
+        let text = 'Release ' + data.latest_version + ' is available.';
+        if (data.asset_name) text += ' Platform asset: ' + data.asset_name + '.';
+        if (data.release_url) text += ' ' + data.release_url;
+        updateNotice(text, 'info');
+        if (now) now.classList.remove('hidden');
+      } else {
+        status.textContent = 'Already up to date (latest ' + data.latest_version + ').';
+        updateNotice('', '');
+      }
+    } catch (e) {
+      status.textContent = 'Update check failed.';
+      updateNotice('Could not check for updates: ' + e.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function applyUpdate() {
+    const now = $('update-now');
+    const button = $('update-check');
+    const status = $('update-status');
+    if (!now || !status) return;
+    now.disabled = true;
+    if (button) button.disabled = true;
+    status.textContent = 'Downloading and verifying update\u2026';
+    updateNotice('', '');
+    try {
+      const res = await fetch('/api/update/apply', { method: 'POST' });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'update failed');
+      status.textContent = data.installed ? 'Updated \u2014 restart the editor.' : 'Update downloaded and verified.';
+      updateNotice(data.message || '', data.installed || data.restart_required ? 'ok' : 'info');
+      now.classList.add('hidden');
+    } catch (e) {
+      status.textContent = 'Update failed.';
+      updateNotice('Could not update: ' + e.message, 'error');
+    } finally {
+      now.disabled = false;
+      if (button) button.disabled = false;
+    }
+  }
+
   function init() {
     wireDetailForms();
     wireSearch();
@@ -5692,6 +5783,14 @@ details.payload pre{
     renderExport();
     renderDataPanel();
     renderCharsNoop();
+    checkUpdatesVersionInit();
+  }
+  function checkUpdatesVersionInit() {
+    loadEditorVersion();
+    const check = $('update-check');
+    if (check) check.addEventListener('click', checkUpdates);
+    const now = $('update-now');
+    if (now) now.addEventListener('click', applyUpdate);
   }
   function renderCharsNoop() { /* placeholders rendered by renderOverview */ }
 
