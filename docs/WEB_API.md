@@ -64,8 +64,9 @@ armies carry `is_navy`/`in_garrison` and `region`; all are additive fields.
 `checks[]` entries have `code`, `severity` (`error`/`warning`/`note`),
 `message` and `indices`. Existing codes remain; Phase 2 diagnostics add
 `walls_vs_level`, `ancillary_limit`, `unique_ancillary`, `missing_definition`,
-`anti_trait` (note), `dead_leader_heir`, `stance`, `data_hash` and `building_chain_duplicate`.
-The diagnostics and known gaps are summarised in the README.
+`anti_trait` (note), `dead_leader_heir`, `stance`, `data_hash` and
+`building_chain_duplicate`. The diagnostics and known gaps are summarised in the
+README.
 
 M2EX reports also expose `guilds[]` (from `export_descr_guilds.txt`, engine load
 order), `campaign_db` (tag -> value from the tolerant `descr_campaign_db.xml`

@@ -4,48 +4,61 @@ project(save_editor LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_executable(save_editor_gui
-    main.cpp
-    base64.cpp
-    json_min.cpp
-    web_ui.cpp
-    save_format.cpp
-    editions.cpp
-    stream.cpp
-    checksum.cpp
-    data_hash.cpp
-    lowlevel.cpp
-    save_sections.cpp
-    diplomacy.cpp
-    diplomacy_rex.cpp
-    messages.cpp
-    campaign.cpp
-    campaign_v2.cpp
-    world_m2.cpp
-    auto_data.cpp
-    data_files.cpp
-    lzo1x.cpp
-    campaign_script.cpp
+set(SAVEDIT_SOURCES
+    src/app/main.cpp
+    src/app/base64.cpp
+    src/app/json_min.cpp
+    src/app/web_ui.cpp
+    src/core/save_format.cpp
+    src/core/stream.cpp
+    src/core/checksum.cpp
+    src/core/auto_data.cpp
+    src/campaign/campaign.cpp
+    src/campaign/campaign_v2.cpp
+    src/campaign/world_m2.cpp
+    src/campaign/data_files.cpp
+    src/campaign/editions.cpp
+    src/read/data_hash.cpp
+    src/read/campaign_script.cpp
+    src/read/lzo1x.cpp
+    src/inspect/lowlevel.cpp
+    src/read/save_sections.cpp
+    src/read/diplomacy.cpp
+    src/read/diplomacy_rex.cpp
+    src/read/messages.cpp
 )
 
-# The REX world parser/edit writer lands in separate files (world_rex.*).
-# Include whichever exist so this list stays valid while the parser is being
-# written in parallel and automatically becomes part of the binary once it
-# exists. The edit adapter is only advertised when its .cpp is actually built,
-# so main.cpp can never reference an undefined apply_rex_edit_json.
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/world_rex.cpp)
-    target_sources(save_editor_gui PRIVATE world_rex.cpp)
+# The REX world parser/edit writer lives in src/rex. Include whichever files
+# exist so the list stays valid when building subsets; the edit adapter is only
+# advertised when its .cpp is actually built.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/world_rex.cpp)
+    list(APPEND SAVEDIT_SOURCES src/rex/world_rex.cpp)
 endif()
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/world_rex_edit.cpp)
-    target_sources(save_editor_gui PRIVATE world_rex_edit.cpp)
-    target_compile_definitions(save_editor_gui PRIVATE SAVEDIT_HAS_WORLD_REX_EDIT=1)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/world_rex_edit.cpp)
+    list(APPEND SAVEDIT_SOURCES src/rex/world_rex_edit.cpp)
+    set(SAVEDIT_HAS_REX_EDIT TRUE)
+endif()
+# Optional V3-metadata builder parsed from game data files.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/campaign/v3_metadata.cpp)
+    list(APPEND SAVEDIT_SOURCES src/campaign/v3_metadata.cpp)
+    set(SAVEDIT_HAS_V3_METADATA TRUE)
 endif()
 
-# Optional shared V3-metadata builder from the data workstream (offices + role
-# overlay parsed from the game's data files). Only advertised when its .cpp is
-# actually built, so main.cpp never references an undefined symbol.
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/v3_metadata.cpp)
-    target_sources(save_editor_gui PRIVATE v3_metadata.cpp)
+add_executable(save_editor_gui ${SAVEDIT_SOURCES})
+
+target_include_directories(save_editor_gui PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/app
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/campaign
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/read
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/inspect
+)
+
+if(SAVEDIT_HAS_REX_EDIT)
+    target_compile_definitions(save_editor_gui PRIVATE SAVEDIT_HAS_WORLD_REX_EDIT=1)
+endif()
+if(SAVEDIT_HAS_V3_METADATA)
     target_compile_definitions(save_editor_gui PRIVATE SAVEDIT_HAS_V3_METADATA_BUILDER=1)
 endif()
 

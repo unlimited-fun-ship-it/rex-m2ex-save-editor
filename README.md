@@ -65,6 +65,21 @@ Questions and discussion: <https://github.com/unlimited-fun-ship-it/rex-m2ex-sav
   read-only.
 - Legacy `kingdoms.exe` support is out of scope for this tool.
 
+## Source layout
+
+```text
+src/app/        main.cpp, web_ui.*, base64.*, json_min.*
+src/core/       save_format.*, stream.*, checksum.*, auto_data.*
+src/campaign/   campaign.*, campaign_v2.*, world_m2.*, data_files.*,
+                editions.*, v3_metadata.*
+src/rex/        world_rex.*, world_rex_edit.*
+src/read/       data_hash.*, campaign_script.*, lzo1x.*, diplomacy.*,
+                diplomacy_rex.cpp, messages.*, save_sections.*
+src/inspect/    lowlevel.*
+docs/           WEB_API.md
+scripts/        build_all.sh
+```
+
 ## Build
 
 Requirements: CMake 3.16+, a C++17 compiler. On Windows, either build with
@@ -80,7 +95,7 @@ cmake --build build-release --parallel
 Or use the convenience script:
 
 ```bash
-./build_all.sh          # Linux CMake build + optional mingw Windows cross-build
+./scripts/build_all.sh          # Linux CMake build + optional mingw Windows cross-build
 ```
 
 The binary is `save_editor_gui` (Linux) / `save_editor_gui.exe` (Windows). Run
@@ -103,14 +118,14 @@ it with a save path or launch the server and open the printed local URL:
   `m2ex_root`; override the config path with `M2TW_SAVE_EDITOR_CONFIG`. Explicit
   `--data-dir` always wins. Without data the tool still reads numeric ids.
 - **CLI editing:** `--edit <save> --out <out>` for the older full edit surface
-  and `--apply-json` for the v2 edit schema; see `--help` and [WEB_API.md](WEB_API.md).
+  and `--apply-json` for the v2 edit schema; see `--help` and [docs/WEB_API.md](docs/WEB_API.md).
   Current-layout structural edits are refused by design.
 
 ## Web API
 
 The local server exposes `POST /api/report`, `POST /api/apply-json`,
 `POST /api/convert`, `POST /api/detect-data`, and the legacy
-`/api/inspect`/`/api/apply` endpoints. See [WEB_API.md](WEB_API.md) for the
+`/api/inspect`/`/api/apply` endpoints. See [docs/WEB_API.md](docs/WEB_API.md) for the
 report object, edit schema and examples.
 
 ## Scope and known limitations
